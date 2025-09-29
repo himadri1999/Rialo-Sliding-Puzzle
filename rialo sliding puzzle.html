@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Puzzle 4 by 4</title>
+  <style>
+    :root{
+      --size: 4; /* grid size */
+      --gap: 10px;
+      --tile-size: min(18vw, 100px);
+    }
+    *{box-sizing:border-box}
+    body{
+      font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+      display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#f3f4f6;
+      color:#111827;
+      padding:20px;
+    }
+    .app{
+      width: max(360px, calc(var(--tile-size) * var(--size) + var(--gap) * (var(--size) - 1) + 40px));
+      background: white; border-radius:14px; padding:18px; box-shadow: 0 8px 30px rgba(2,6,23,0.08);
+      position: relative;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      margin-bottom: 12px;
+    }
+    header img {
+      height: 40px;
+      margin-right: 10px;
+    }
+    #clock {
+      position: absolute;
+      right: 0;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 18px;
+      font-weight: bold;
+      color: #333;
+    }
+    h1{font-size:20px;margin:0}
+    .controls{display:flex;gap:8px;align-items:center;margin-bottom:12px}
+    button{background:#111827;color:#fff;border:0;padding:8px 12px;border-radius:8px;cursor:pointer}
+    button.secondary{background:#efefef;color:#111827}
+    .info{margin-left:auto;font-size:14px}
+
+    .board{
+      display:grid;
+      grid-template-columns: repeat(var(--size), 1fr);
+      gap:var(--gap);
+      user-select:none;
+    }
+    .tile{
+      display:flex;align-items:center;justify-content:center;
+      border-radius:10px;height:var(--tile-size);font-weight:700;font-size:20px;
+      background:linear-gradient(180deg,#fff,#f8fafc);box-shadow: 0 6px 16px rgba(13,20,25,0.06);
+      transition: transform 180ms ease, box-shadow 180ms ease, background 180ms;
+      cursor:pointer;position:relative;
+      border: 2px solid #333; /* Border around numbers */
+    }
+    .tile:active{transform:scale(0.98)}
+    .tile.empty{background:transparent;box-shadow:none;cursor:default;border:none}
+
+    .meta{display:flex;gap:10px;align-items:center;margin-top:12px}
+    .meta .hint{color:#6b7280;font-size:13px}
+
+    .win{margin-top:12px;padding:10px;background:linear-gradient(90deg,#ecfeff,#eff6ff);border-radius:8px;color:#065f46;font-weight:600;display:none}
+    .win.show{display:block}
+
+    .small{font-size:13px;color:#6b7280}
+
+    @media (max-width:420px){:root{--tile-size:64px}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAZAAAAGQCAYAAACAvzbMAAAQAElEQVR4AeydB5wURdrGq7p70uZlyYqIOWJCwSxmUVREMaczIAgqqChJ9zwjiqAkRcAcTgXDmROoiOH4DH" alt="Game Logo">
+      <h1>Puzzle 4 by 4</h1>
+      <div id="clock"></div>
+    </header>
+
+    <div class="controls">
+      <button id="shuffleBtn">Shuffle</button>
+      <button id="solveBtn" class="secondary">Solve (reset)</button>
+      <div class="info">
+        Moves: <span id="moves">0</span>
+      </div>
+    </div>
+
+    <div id="board" class="board" aria-label="Sliding puzzle board" role="grid"></div>
+
+    <div class="meta">
+      <div class="hint">Click a tile adjacent to the empty space to move it.</div>
+      <div class="small">Arrange tiles in order: 1 → 15, empty at bottom-right.</div>
+    </div>
+
+    <div id="win" class="win">🎉 You solved it! Great job.</div>
+  </div>
+
+  <script>
+    // Digital clock
+    function updateClock() {
+      const now = new Date();
+      const hrs = String(now.getHours()).padStart(2, '0');
+      const mins = String(now.getMinutes()).padStart(2, '0');
+      const secs = String(now.getSeconds()).padStart(2, '0');
+      document.getElementById("clock").textContent = `${hrs}:${mins}:${secs}`;
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    (function(){
+      const SIZE = 4; // 4x4 grid
+      const boardEl = document.getElementById('board');
+      const shuffleBtn = document.getElementById('shuffleBtn');
+      const solveBtn = document.getElementById('solveBtn');
+      const movesEl = document.getElementById('moves');
+      const winEl = document.getElementById('win');
+
+      let state = []; // array of numbers 1..15 and 0 for empty
+      let moves = 0;
+
+      function createSolved(){
+        state = [];
+        for(let i=1;i<SIZE*SIZE;i++) state.push(i);
+        state.push(0);
+      }
+
+      function render(){
+        boardEl.innerHTML = '';
+        boardEl.style.setProperty('--size', SIZE);
+        for(let i=0;i<state.length;i++){
+          const val = state[i];
+          const tile = document.createElement('div');
+          tile.className = 'tile' + (val===0 ? ' empty' : '');
+          tile.setAttribute('role','button');
+          tile.setAttribute('aria-label', val===0 ? 'empty' : 'tile '+val);
+          tile.dataset.index = i;
+          tile.addEventListener('click', onTileClick);
+
+          if(val !== 0){
+            tile.textContent = val;
+          }
+          boardEl.appendChild(tile);
+        }
+      }
+
+      function getEmptyIndex(){
+        return state.indexOf(0);
+      }
+
+      function isAdjacent(i,j){
+        const rowI = Math.floor(i/SIZE), colI = i%SIZE;
+        const rowJ = Math.floor(j/SIZE), colJ = j%SIZE;
+        return (Math.abs(rowI-rowJ)+Math.abs(colI-colJ))===1;
+      }
+
+      function onTileClick(e){
+        const i = parseInt(e.currentTarget.dataset.index);
+        const empty = getEmptyIndex();
+        if(isAdjacent(i,empty)){
+          [state[i],state[empty]] = [state[empty],state[i]];
+          moves++;
+          movesEl.textContent = moves;
+          render();
+          checkWin();
+        }
+      }
+
+      function shuffle(){
+        for(let i=0;i<1000;i++){
+          const empty = getEmptyIndex();
+          const neighbors = [];
+          if(empty%SIZE!==0) neighbors.push(empty-1);
+          if(empty%SIZE!==SIZE-1) neighbors.push(empty+1);
+          if(empty>=SIZE) neighbors.push(empty-SIZE);
+          if(empty<SIZE*(SIZE-1)) neighbors.push(empty+SIZE);
+          const j = neighbors[Math.floor(Math.random()*neighbors.length)];
+          [state[empty],state[j]]=[state[j],state[empty]];
+        }
+        moves=0;
+        movesEl.textContent=moves;
+        render();
+      }
+
+      function checkWin(){
+        for(let i=0;i<SIZE*SIZE-1;i++){
+          if(state[i]!==i+1){
+            return;
+          }
+        }
+        winEl.classList.add('show');
+      }
+
+      shuffleBtn.addEventListener('click', shuffle);
+      solveBtn.addEventListener('click', ()=>{createSolved();moves=0;movesEl.textContent=moves;render();winEl.classList.remove('show')});
+
+      createSolved();
+      render();
+    })();
+  </script>
+
+</body>
+</html>
